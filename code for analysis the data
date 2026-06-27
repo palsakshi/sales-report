@@ -1,0 +1,129 @@
+-- How to analyse data over time 
+select 
+YEAR(order_date) as year,
+COUNT( DISTINCT customer_key) as Total_Customer,
+SUM(quantity) as Total_Quantity,
+       SUM(sales_amount) as Total_sales
+       from fact_sales
+       WHERE YEAR(order_date) IS NOT NULL
+       group by YEAR(order_date)
+       order by YEAR(order_date);
+       
+       step-2
+-- cumulative analysis 
+-- Aggregate the data progressivley over the time  
+--  help to understand the data wether the business progess over the time 
+
+for that we use  window functions
+
+3rd step
+==> calculate the total sale over the time and running the sale over the time 
+
+SELECT
+Date_Order,
+Total_Amount,
+SUM(Total_Amount) OVER( partition by  Date_Order ORDER BY Date_Order) AS Running_TOtal_sales
+FROM 
+(
+
+SELECT 
+    DATE_FORMAT(order_date, '%Y-%m') AS Date_Order,
+    SUM(sales_amount) AS Total_Amount
+FROM fact_sales
+WHERE DATE_FORMAT(order_date, '%Y-%m') IS NOT NULL
+GROUP BY DATE_FORMAT(order_date, '%Y-%m')
+ORDER BY DATE_FORMAT(order_date, '%Y-%m')
+)t
+
+
+-- 3rd Step 
+-- Cumulative Analysis
+
+-- yearly performance of the product by comparing their sales to average sales performance of the product and previous year sales 
+
+SELECT * from portfolio_project.dim_products;
+SELECT * FROM portfolio_project.fact_sales;
+
+with yearly_product_sales as(
+select 
+p.product_name as product_name,
+SUM(s.sales_amount) as Current_Sales,
+Year(s.order_date) as Order_Year
+from  portfolio_project.dim_products p
+inner join fact_sales s
+on p.product_key = s.product_key 
+where Year(s.order_date) is not null
+group by Year(s.order_date), p.product_name
+) 
+select 
+Order_year,
+product_name,
+Current_Sales,
+AVG(current_Sales) OVER (PARTITION BY product_name) as Avg_Sales,
+Current_sales - AVG(current_Sales) OVER (PARTITION BY product_name) as diff_salary,
+CASE WHEN Current_sales - AVG(current_Sales) OVER (PARTITION BY product_name) > 0 then 'Above Avg'
+      WHEN Current_sales - AVG(current_Sales) OVER (PARTITION BY product_name) < 0 then 'Below Avg'
+      ELSE 'AVg'
+END avg_sales,     
+LAG(Current_Sales) OVER (PARTITION BY product_name ORDER BY Order_year) Prv_year,
+current_sales - LAG(Current_Sales) OVER (PARTITION BY product_name ORDER BY Order_year) as Prv_diff,
+case when current_sales - LAG(Current_Sales) OVER (PARTITION BY product_name ORDER BY Order_year) > 0 THEN 'Increases'
+	when  current_sales - LAG(Current_Sales) OVER (PARTITION BY product_name ORDER BY Order_year) < 0 THEN 'Decreases'
+    ELSE 'Avg'
+END Year_Changes
+from yearly_product_sales 
+GROUP BY Order_year, product_name;
+
+
+
+4th step
+-- part over time
+-- Which  category contribute the most overall sales
+with category_sales as(
+
+select 
+category,
+sum(sales_amount) as Total_amount
+
+from fact_sales s
+left join portfolio_project.dim_products p
+on s.product_key = p.product_key
+where sales_amount is not null
+group by category
+)
+select 
+category,
+Total_amount,
+sum(total_amount) over() as OverAll_sales,
+CONCAT(ROUND((cast(Total_amount as FLOAT)/ sum(Total_amount) over())*100, 2), '%') as percentage_sales
+from category_sales
+order by total_amount desc;
+
+
+-- --5Th step 
+-- Data segmentation
+select* from dim_products;
+
+with sales_ranges as (
+select 
+product_key,
+product_name,
+cost,
+case when cost < 100 then 'Below 100'
+     when cost Between 100 and 500 then '100-500'
+     when cost  Between 500 and 1000 then '500-1000'
+     ELSE 'Below 1000'
+END Cost_Range     
+from  dim_products
+)
+select 
+cost_Range,
+count(product_key) as total_products
+from sales_ranges
+group by cost_Range;
+
+
+
+
+
+
