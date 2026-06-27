@@ -1,0 +1,38 @@
+
+-- // sales task
+-- // Group Customer their spending Behaviour 
+-- // Vip At least 12 months of history  & spending more than 50,000
+-- //  Regular At least 12  months of histroy but spending 50,000 or less
+-- // new - lifespan less than 12 months.
+-- find the total no. of customers by each groups.
+
+select * from  fact_sales;
+with customer_spending as(
+select  
+s.customer_key,
+min(s.order_date) as Fisrt_date,
+max(s.order_date) as last_date,
+TIMESTAMPDIFF(month, min(s.order_date), max(s.order_date) ) as lifespan, 
+sum(s.sales_amount) as Total_amount
+from fact_sales s
+left join dim_customers c
+on c.customer_key =  s.customer_key
+group by s.customer_key
+)
+
+select 
+ customers,
+ count(customer_key) as total_coustomers
+from(
+ 
+select 
+customer_key,
+-- total_amount,
+-- lifespan,
+case when lifespan >=12 and total_amount >5000 then 'VIP'
+     when lifespan >=12 and total_amount <=5000 then 'REGULAR'
+     else 'NEW'
+END customers
+from customer_spending)t
+group by customers
+order by  total_coustomers desc; 
