@@ -1,0 +1,100 @@
+------------------CUSTOMER REPOSRT -==----------------------------------
+
+ purpose:----
+
+-This report conaolidate the customer metrics and behaviors
+
+HIghlights---
+1) Gather essentials date, name and transactions, age all details
+2) Segmensta customers into categories(Vip, Regular, New) and age groups.
+3) Aggregates customer-level metrics:
+  -Total orders
+  -Total sales
+  -Total quantity purchased
+  -Total products
+  -
+4) calculate valuable kpis
+ -- -recency (months since last orders)
+--  average order value
+--  average over month
+
+
+===>
+create view portfolio_project.sales_report as
+with base_query as (
+select 
+s.order_number,
+s.product_key,
+s.order_date,
+s.sales_amount,
+s.quantity,
+concat(c.first_name, ' ', c.last_name) as Full_name,
+c.customer_key,
+c.customer_number,
+TIMESTAMPDIFF(year, c.birthdate, CURDATE()) Age
+from fact_sales s
+left join dim_customers c
+on s.customer_key = c.customer_key
+where s.order_date is not null
+)
+
+
+-- to to AGGregates of the total orders in this sales
+, customer_aggregation as(
+select 
+customer_key,
+customer_number,
+age,
+sum(sales_amount) as Total_sales,
+count( Distinct order_number) as Total_orders,
+sum( quantity) as total_quantuty,
+count( Distinct product_key) as Total_product,
+max(order_date) as Last_orders,
+TIMESTAMPDIFF(month, min(order_date), max(order_date) ) as lifespan
+from   base_query
+group by customer_key,
+customer_number,
+age)
+
+select
+customer_key,
+customer_number,
+age,
+case 
+     when age <20 then  'Under 20'
+	 when age between 20 and 29 then  '20-29'
+	 when age between 30 and 39 then  '30-39'    
+     when age between 40 and 49 then  '40-49'
+     Else '50 and above'
+END age_group, 
+case when lifespan >=12 and Total_sales >5000 then 'VIP'
+     when lifespan >=12 and Total_sales <=5000 then 'REGULAR'
+     else 'NEW'
+END New_Tag , 
+-- calculate recency  time between the last order and today
+Last_orders,
+TIMESTAMPDIFF(month, Last_orders, curdate()) as recency,
+
+-- compute average over value(avo)
+case when  Total_sales = 0 then 0
+     else Total_sales/ Total_orders
+END average_Over_Value,
+
+-- Average total monthly spend
+case   when lifespan = 0 then Total_sales
+    else Total_sales/ lifespan
+end avg_sales_month,    
+Total_sales,
+Total_orders,
+total_quantuty,
+Total_product,
+lifespan
+from customer_aggregation;
+
+
+
+
+
+
+
+
